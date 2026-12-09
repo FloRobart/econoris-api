@@ -35,6 +35,13 @@ interface AppConfigInterface {
         credentials: boolean;
         allowedHeaders: string[];
     };
+
+    /* Web push notifications */
+    /* Private VAPID key, in base64url: the browsers only show the notifications signed with it.
+       Empty: the API sends no web push notification */
+    readonly vapid_private_key: string;
+    /* Contact given to the push services of the browsers, in case the notifications cause them a problem */
+    readonly vapid_subject: string;
 }
 
 
@@ -85,6 +92,10 @@ const config: AppConfigInterface = {
         credentials: true,
         allowedHeaders: ['Content-Type', 'Authorization'],
     },
+
+    /* Web push notifications */
+    vapid_private_key: readSecret('VAPID_PRIVATE_KEY'),
+    vapid_subject: process.env.VAPID_SUBJECT || 'mailto:contact@econoris.fr',
 };
 
 

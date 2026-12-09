@@ -8,6 +8,10 @@ import AppConfig from "../../config/AppConfig";
    without this limit, a single account could fill the database in a few requests */
 const SUBSCRIPTION_CREATIONS_PER_HOUR = 60;
 
+/* Each test notification goes through the push service of a browser vendor (Google, Mozilla...):
+   the API must not flood them because of one account */
+const TEST_NOTIFICATIONS_PER_HOUR = 10;
+
 
 
 /**
@@ -41,6 +45,23 @@ export const subscriptionCreationLimiter = rateLimit({
 
     handler: (_req, res) => {
         res.status(429).json({ error: "Too many subscriptions created, please try again later." });
+    },
+    standardHeaders: true,
+    legacyHeaders: false,
+});
+
+
+/**
+ * Rate limiter of the test notifications, counted per user rather than per IP address.
+ * Must come after the authorization middleware, which adds the user to the request.
+ */
+export const testNotificationLimiter = rateLimit({
+    windowMs: ms("1h"),
+    limit: TEST_NOTIFICATIONS_PER_HOUR,
+    keyGenerator: (req) => String(req.body.user.id),
+
+    handler: (_req, res) => {
+        res.status(429).json({ error: "Too many test notifications, please try again later." });
     },
     standardHeaders: true,
     legacyHeaders: false,

@@ -50,6 +50,22 @@
  *         error:
  *           type: string
  *           example: "Internal server error"
+ *     error502:
+ *       type: object
+ *       required:
+ *         - error
+ *       properties:
+ *         error:
+ *           type: string
+ *           example: "Failed to send a web push notification"
+ *     error503:
+ *       type: object
+ *       required:
+ *         - error
+ *       properties:
+ *         error:
+ *           type: string
+ *           example: "Web push notifications are not configured on this server"
  */
 
 /* Sécuity Schemes */

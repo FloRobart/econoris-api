@@ -17,10 +17,11 @@ export interface IDatabase {
 
 /**
  * Query type representing a database query with text and optional values.
+ * An array of numbers fills an array column (such as SMALLINT[]): the pg driver converts it.
  */
 export type Query = {
     text: string;
-    values: (string | number | boolean | null)[] | undefined;
+    values: (string | number | boolean | null | number[])[] | undefined;
 };
 
 /**

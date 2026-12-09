@@ -36,6 +36,7 @@ Toute-fois, cette API n'est pas destinee à remplacer un logiciel de comptabilit
 - [x] Conseils financiers
 - [x] Gestion des objectifs financiers
 - [x] Gestion des prêts
+- [x] Notifications push des navigateurs (rappels pour noter ses dépenses, argent disponible avant la fin du mois financier)
 
 # Technologies utilisees
 
