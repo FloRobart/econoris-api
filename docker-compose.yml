@@ -16,15 +16,21 @@ services:
       # A file rather than a variable, so the password does not appear in docker inspect
       DB_PASSWORD_FILE: /run/secrets/db_password
 
+      # Signs the web push notifications. An empty file disables them, the rest of the API still works.
+      # It must never change: the browsers subscribed with the previous key would stop receiving notifications.
+      VAPID_PRIVATE_KEY_FILE: /run/secrets/vapid_private_key
+
     secrets:
       - source: api_db_password
         target: db_password
+      - source: api_vapid_private_key
+        target: vapid_private_key
 
     networks:
       # Requests get in through this network, which only Traefik shares
       - econoris-api-net
       - econoris-database-net
-      # Outgoing calls only: authentication server
+      # Outgoing calls only: authentication server, and push services of the browsers (web push notifications)
       - econoris-api-egress-net
 
     # Privileges
@@ -74,6 +80,8 @@ services:
 secrets:
   api_db_password:
     file: ./secrets/db_password
+  api_vapid_private_key:
+    file: ./secrets/vapid_private_key
 
 networks:
   econoris-api-net:

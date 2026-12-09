@@ -7,6 +7,7 @@ import cron from 'node-cron';
 import { generateSubscriptionOperationsJob } from './core/cron/generate_subscription_operations.job';
 import { validateOperationsJob } from './core/cron/validate_operations.job';
 import { disableEndedSubscriptionsJob } from './core/cron/disabled_ended_subscriptions.job';
+import { sendNotificationsJob } from './core/cron/send_notifications.job';
 
 
 
@@ -29,6 +30,10 @@ import { disableEndedSubscriptionsJob } from './core/cron/disabled_ended_subscri
     /*=================*/
     if (AppConfig.app_env.includes('prod')) {
         cron.schedule('0 3 * * *', runNightlyJobs);
+
+        /* Every minute, since each user chooses the time of their notifications.
+           A run never starts before the previous one ended: two runs at once could send a notification twice */
+        cron.schedule('* * * * *', runNotificationsJob, { noOverlap: true });
     }
 
 
@@ -77,5 +82,17 @@ async function runJob(jobName: string, job: () => Promise<void>): Promise<void> 
         logger.success("Job completed :", jobName);
     } catch (error) {
         logger.error("Job failed :", jobName, error);
+    }
+}
+
+/**
+ * Runs the job of the notifications. It runs every minute: only its failures are logged,
+ * so that the logs are not flooded.
+ */
+async function runNotificationsJob(): Promise<void> {
+    try {
+        await sendNotificationsJob();
+    } catch (error) {
+        logger.error("Job failed : notifications", error);
     }
 }
