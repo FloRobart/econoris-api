@@ -15,6 +15,8 @@ import { authorizationValidator } from './core/middlewares/validators/auth_valid
 import loansRoutes from './modules/loans/loans.routes';
 import subscriptionsRoutes from './modules/subscriptions/subscriptions.routes';
 import categoriesRoutes from './modules/categories/categories.routes';
+import notificationSettingsRoutes from './modules/notification_settings/notification_settings.routes';
+import pushSubscriptionsRoutes from './modules/push_subscriptions/push_subscriptions.routes';
 import morgan from 'morgan';
 
 
@@ -116,6 +118,12 @@ app.use('/loans', loansRoutes);
 
 /* categories routes */
 app.use('/categories', categoriesRoutes);
+
+/* notification settings routes */
+app.use('/notification-settings', notificationSettingsRoutes);
+
+/* push subscriptions routes (web push notifications of the browsers) */
+app.use('/push-subscriptions', pushSubscriptionsRoutes);
 
 
 /* Default Route Handler (404) */
