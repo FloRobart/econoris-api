@@ -1,0 +1,48 @@
+# Development only: the API runs from the sources of this folder, mounted in a Node container,
+# and restarts at every change (npm run dev).
+#
+# The database comes from the econoris-database repository: its docker-compose.dev.yml must be
+# started first, as it creates the econoris-net network that both repositories join.
+
+services:
+  econoris-api:
+    image: node:24-alpine
+    working_dir: /app
+
+    # The paths of the private values (*_FILE) also work in the container when they are relative to
+    # this folder, which is mounted there: no Docker secret is needed in development
+    env_file: .env
+    environment:
+      # Inside the container, the API always listens on port 80: APP_PORT is the port exposed on the host
+      APP_PORT: 80
+      # The dependencies are installed by the container: its cache stays out of the sources
+      npm_config_cache: /tmp/npm-cache
+
+    # The dependencies are installed in the container, whose Node version is the one of production
+    command: sh -c "npm install && npm run dev"
+
+    volumes:
+      - ./:/app
+
+    # Same user as on the host: it can read the private values, and the files that it writes in the
+    # sources (node_modules) stay editable
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+
+    # Only reachable from the host, never from the local network
+    ports:
+      - "127.0.0.1:${APP_PORT:-26002}:80"
+
+    networks:
+      - econoris-net
+
+    # An authentication server running on the host is reachable at http://host.docker.internal:26001 (see AUTH_APP_URL)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  # Same definition as in econoris-database: "name" makes both repositories join one network
+  econoris-net:
+    name: econoris-net

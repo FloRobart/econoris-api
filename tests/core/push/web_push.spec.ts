@@ -27,7 +27,11 @@ function loadWebPush(vapidPrivateKey: string, sendNotification: jest.Mock = jest
     jest.isolateModules(() => {
         jest.doMock('../../../src/config/AppConfig', () => ({
             __esModule: true,
-            default: { app_name: 'Econoris', app_env: 'silent', vapid_private_key: vapidPrivateKey, vapid_subject: 'mailto:contact@econoris.fr' },
+            default: { app_name: 'Econoris', app_env: 'silent', vapid_subject: 'mailto:contact@econoris.fr' },
+        }));
+        jest.doMock('../../../src/config/AppSecrets', () => ({
+            __esModule: true,
+            default: { vapid_private_key: vapidPrivateKey },
         }));
         /* The class of the errors of this file: an error of another copy of web-push would not be recognized */
         jest.doMock('web-push', () => ({

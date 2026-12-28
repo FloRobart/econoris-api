@@ -11,6 +11,9 @@
 - [Fonctionnalites](#fonctionnalites)
 - [Technologies utilisees](#technologies-utilisees)
 - [Installation](#installation)
+  - [Configuration](#configuration)
+  - [Pour le développement](#pour-le-développement)
+  - [Pour la production](#pour-la-production)
 - [Autheur](#autheur)
 - [Report de bug et suggestions](#report-de-bug-et-suggestions)
 - [License](#license)
@@ -57,7 +60,124 @@ Econoris est une application web developpee avec les technologies suivantes :
 
 # Installation
 
-comming soon...
+## Configuration
+
+La configuration est dans le fichier `.env`, créé à partir de `.env.example`. Il a la même structure en développement et en production, et il ne contient **aucune valeur privée**.
+
+La **configuration publique** est préremplie avec les valeurs de production d'Éconoris. Elle se change sans reconstruire l'image :
+
+| Variable | Rôle |
+| --- | --- |
+| `APP_ENV` | `prod` ou `dev` : `dev` affiche plus de logs et expose Swagger. Forcé à `prod` par `docker-compose.yml`. |
+| `LOG_FORMAT` | Format des logs de [morgan](https://www.npmjs.com/package/morgan) (`combined`, `dev`, `short`...). |
+| `REQUEST_LIMIT_PER_SECOND` | Nombre de requêtes autorisées par seconde et par adresse IP, en moyenne sur la durée ci-dessous : un nombre entier. |
+| `REQUEST_LIMIT_TIME` | Durée sur laquelle ces requêtes sont comptées, par exemple `15min` ou `1h`. |
+| `AUTH_APP_URL` | Adresse du serveur d'authentification, FlorAccess. |
+| `CORS_ALLOWED_ORIGINS` | Adresses des sites qui ont le droit d'appeler l'API depuis un navigateur, séparées par des virgules. |
+| `VAPID_SUBJECT` | Contact donné aux services de notifications des navigateurs : une adresse `mailto:` ou `https:`. |
+| `APP_PORT` | Facultatif, à ajouter au besoin : le port de l'API, `80` par défaut. |
+
+Les **valeurs privées** sont chacune seule dans son fichier. Le `.env` ne contient que le chemin de ces fichiers :
+
+| Variable | Contenu du fichier |
+| --- | --- |
+| `DB_URI_FILE` | L'adresse de la base : `postgresql://user:password@host:5432/database`. Les caractères spéciaux du mot de passe doivent être encodés (`@` s'écrit `%40`). |
+| `VAPID_PRIVATE_KEY_FILE` | La clé privée VAPID, qui signe les notifications des navigateurs. Facultative : sans elle, seules ces notifications sont désactivées. ⚠️ Ne jamais la changer : tous les navigateurs déjà abonnés cesseraient de recevoir les notifications. |
+
+L'API ne démarre pas si une valeur obligatoire manque, si un fichier est introuvable ou si son contenu est invalide : le message d'erreur donne le nom de la variable en cause, jamais la valeur.
+
+## Pour le développement
+
+1. Démarrer la base de données, depuis le dépôt [econoris-database](https://github.com/FloRobart/econoris-database) (voir son README) :
+
+    ```bash
+    docker compose -f docker-compose.dev.yml up -d
+    ```
+
+2. Démarrer le serveur d'authentification [FlorAccess](https://github.com/FloRobart/floraccess-api), sur le port `26001`.
+
+3. Créer le fichier `.env` :
+
+    ```bash
+    cp .env.example .env
+    ```
+
+    Puis y mettre les valeurs de développement :
+
+    ```bash
+    APP_ENV=dev
+    APP_PORT=26002
+    AUTH_APP_URL=http://localhost:26001
+    CORS_ALLOWED_ORIGINS=http://localhost:26003
+
+    DB_URI_FILE=./secrets/db_uri
+    ```
+
+4. Créer le fichier de l'adresse de la base dans le dossier `secrets/`, ignoré par git :
+
+    ```bash
+    mkdir -p -m 700 secrets
+    ```
+
+    ```bash
+    echo 'postgresql://econoris:postgres@localhost:5432/econoris' > secrets/db_uri
+    ```
+
+5. Démarrer l'API, qui redémarre ensuite à chaque modification des sources. Soit directement sur la machine :
+
+    ```bash
+    npm install
+    ```
+
+    ```bash
+    npm run dev
+    ```
+
+    Soit dans Docker, qui installe lui-même les dépendances. Dans un conteneur, `localhost` désigne le conteneur lui-même : deux adresses changent, `econoris-database` à la place de `localhost` dans `secrets/db_uri`, et `AUTH_APP_URL=http://host.docker.internal:26001` dans le `.env`. Si `id -u` et `id -g` ne répondent pas `1000`, ajouter aussi leurs résultats au `.env`, dans `HOST_UID` et `HOST_GID` :
+
+    ```bash
+    npm run dev-docker
+    ```
+
+6. L'API est accessible à l'adresse `http://localhost:26002`, et sa documentation Swagger à l'adresse `http://localhost:26002/api-docs`.
+
+Vérifier le typage et lancer les tests, qui n'ont besoin ni du `.env` ni de la base :
+
+```bash
+npm run typecheck
+```
+
+```bash
+npm test
+```
+
+## Pour la production
+
+En production, [econoris-wrapper](https://github.com/FloRobart/econoris-wrapper) déploie l'API avec le reste de l'écosystème : il remplit le `.env`, crée les valeurs privées, applique les migrations de la base, puis démarre l'API. Voir son README.
+
+Pour lancer ce dépôt seul, une fois la base déployée :
+
+1. Créer le `.env` à partir de `.env.example`. Les chemins des fichiers sont relatifs au dossier de `docker-compose.yml`, par exemple `DB_URI_FILE=./secrets/db_uri`.
+
+2. Créer les deux fichiers. L'API se connecte à la base avec le rôle `econoris_api`, créé par `econoris-database`. Pour ne pas utiliser les notifications des navigateurs, laisser le fichier de la clé VAPID vide. Le dossier protège les fichiers sur l'hôte ; les fichiers restent lisibles, car le conteneur les lit avec un utilisateur non-root :
+
+    ```bash
+    chmod 700 secrets
+    ```
+
+    ```bash
+    chmod 644 secrets/*
+    ```
+
+3. Récupérer l'image, puis démarrer. L'API ne publie aucun port : elle est joignable à travers le reverse proxy, par le réseau `econoris-api-net` :
+
+    ```bash
+    docker compose pull
+    ```
+
+    ```bash
+    docker compose up -d
+    ```
 
 # Autheur
 
