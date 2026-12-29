@@ -2,6 +2,7 @@ import http from 'http';
 import app from './app';
 import { Database } from './core/models/Database.model';
 import AppConfig from './config/AppConfig';
+import AppSecrets from './config/AppSecrets';
 import * as logger from './core/utils/logger';
 import cron from 'node-cron';
 import { generateSubscriptionOperationsJob } from './core/cron/generate_subscription_operations.job';
@@ -16,7 +17,7 @@ import { sendNotificationsJob } from './core/cron/send_notifications.job';
     /* Connection to Database */
     /*========================*/
     try {
-        const database = new Database(AppConfig.db_uri);
+        const database = new Database(AppSecrets.db_uri);
         await database.connect();
         logger.success("Connected to database successfully");
     } catch (error) {
@@ -44,8 +45,6 @@ import { sendNotificationsJob } from './core/cron/send_notifications.job';
 
     server.listen(AppConfig.app_port, AppConfig.host_name, () => {
         logger.success("Server running at PORT :", AppConfig.app_port, "!");
-        logger.success("Server running at URL :", AppConfig.base_url, "!");
-        logger.success("Server documentation running at URL :", AppConfig.base_url + "/api-docs", "!");
     });
 
     server.on("error", (error: Error) => {
