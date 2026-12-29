@@ -12,6 +12,9 @@ const FRENCH_LABEL_COLLATOR = new Intl.Collator('fr');
 /* Category given to an old category label that has no equivalent */
 const FALLBACK_CATEGORY_CODE = 'other';
 
+/* Category of the salaries: each financial month starts on one of them */
+export const SALARY_CATEGORY_CODE = 'income_salary';
+
 
 
 /*========*/
@@ -32,6 +35,18 @@ export async function selectCategoriesTree(): Promise<CategoryTree[]> {
     } catch (error) {
         throw (error instanceof ZodError) ? new AppError("Failed to parse categories", 500) : error;
     }
+}
+
+/**
+ * Tell whether a category is the one of the salaries.
+ * @param categoryId The ID of the category.
+ * @returns true if the category is the one of the salaries.
+ * @throws AppError if there is an issue retrieving the category.
+ */
+export async function isSalaryCategory(categoryId: number): Promise<boolean> {
+    const category = await CategoriesRepository.selectCategoryById(categoryId);
+
+    return category?.code === SALARY_CATEGORY_CODE;
 }
 
 

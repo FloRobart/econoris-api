@@ -35,6 +35,13 @@ describe('Subscriptions repository tests', () => {
     });
 
 
+    it('Selects the active subscriptions of a category first', async () => {
+        await SubscriptionsRepository.selectAllSubscriptionsActive('income_salary', USER_ID);
+
+        expect(executeMock).toHaveBeenCalledWith({ text: expect.stringContaining('ORDER BY (categories.code = $1) DESC'), values: ['income_salary', USER_ID] });
+    });
+
+
     it('Updates a subscription only if it belongs to the user', async () => {
         await SubscriptionsRepository.updateSubscriptions(buildSubscriptionUpdate(USER_ID));
 

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import webpush, { WebPushError } from 'web-push';
 import AppConfig from '../../config/AppConfig';
+import AppSecrets from '../../config/AppSecrets';
 import { AppError } from '../models/AppError.model';
 import * as logger from '../utils/logger';
 
@@ -65,7 +66,7 @@ const EXPIRED_SUBSCRIPTION_STATUSES = [404, 410];
 const VAPID_PRIVATE_KEY_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 /* The browsers check the signature of the notifications with this key, given to them when they subscribe */
-const VAPID_PUBLIC_KEY = deriveVapidPublicKey(AppConfig.vapid_private_key);
+const VAPID_PUBLIC_KEY = deriveVapidPublicKey(AppSecrets.vapid_private_key);
 
 
 
@@ -129,7 +130,7 @@ export async function sendWebPushMessage(target: PushTarget, message: PushMessag
             { endpoint: target.endpoint, keys: { p256dh: target.p256dh_key, auth: target.auth_secret } },
             JSON.stringify(message),
             {
-                vapidDetails: { subject: AppConfig.vapid_subject, publicKey: VAPID_PUBLIC_KEY, privateKey: AppConfig.vapid_private_key },
+                vapidDetails: { subject: AppConfig.vapid_subject, publicKey: VAPID_PUBLIC_KEY, privateKey: AppSecrets.vapid_private_key },
                 TTL: TIME_TO_LIVE_SECONDS,
                 urgency: 'normal',
                 topic: message.tag,

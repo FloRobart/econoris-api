@@ -1,84 +1,14 @@
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-
-
-
 /**
- * AppConfig secrets tests
+ * AppConfig tests: the default values, and the values that the application cannot do without.
  */
-describe('AppConfig secrets tests', () => {
-    const originalEnvironment = process.env;
-    let temporaryDirectory: string;
-
-
-    /**
-     * Writes a secret in the temporary directory.
-     * @param content The content of the file
-     * @returns The path of the file
-     */
-    function writeSecretFile(content: string): string {
-        const secretFile = path.join(temporaryDirectory, 'secret');
-        fs.writeFileSync(secretFile, content);
-
-        return secretFile;
-    }
-
-
-    beforeEach(() => {
-        process.env = { ...originalEnvironment };
-        delete process.env.DB_PASSWORD_FILE;
-
-        process.env.DB_SCHEME = 'postgresql';
-        process.env.DB_USER = 'econoris';
-        process.env.DB_HOST = 'econoris-database';
-        process.env.DB_NAME = 'econoris';
-
-        temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'econoris-secrets-'));
-    });
-
-
-    afterEach(() => {
-        process.env = originalEnvironment;
-        fs.rmSync(temporaryDirectory, { recursive: true, force: true });
-    });
-
-
-    it('Reads the database password from the variable when no file is given', () => {
-        process.env.DB_PASSWORD = 'from-variable';
-
-        expect(loadAppConfig().db_uri).toBe('postgresql://econoris:from-variable@econoris-database:5432/econoris');
-    });
-
-
-    it('Prefers the file to the variable, without its line break', () => {
-        process.env.DB_PASSWORD = 'from-variable';
-        process.env.DB_PASSWORD_FILE = writeSecretFile('from-file\n');
-
-        expect(loadAppConfig().db_uri).toBe('postgresql://econoris:from-file@econoris-database:5432/econoris');
-    });
-
-
-    it('Stops when the file cannot be read', () => {
-        process.env.DB_PASSWORD_FILE = path.join(temporaryDirectory, 'missing');
-
-        expect(() => loadAppConfig()).toThrow();
-    });
-});
-
-
-
-/**
- * AppConfig environment tests
- */
-describe('AppConfig environment tests', () => {
+describe('AppConfig tests', () => {
     const originalEnvironment = process.env;
 
 
     beforeEach(() => {
         process.env = { ...originalEnvironment };
 
-        /* Without this mock, dotenv would read APP_ENV from the .env file of the developer */
+        /* Without this mock, dotenv would read the variables from the .env file of the developer */
         jest.doMock('dotenv', () => ({ config: jest.fn() }));
     });
 
@@ -100,6 +30,76 @@ describe('AppConfig environment tests', () => {
         process.env.APP_ENV = 'DEV';
 
         expect(loadAppConfig().app_env).toBe('dev');
+    });
+
+
+    it('Listens on port 80 when APP_PORT is missing or empty', () => {
+        delete process.env.APP_PORT;
+        expect(loadAppConfig().app_port).toBe(80);
+
+        process.env.APP_PORT = '';
+        expect(loadAppConfig().app_port).toBe(80);
+    });
+
+
+    it('Listens on the port given by APP_PORT', () => {
+        process.env.APP_PORT = '26002';
+
+        expect(loadAppConfig().app_port).toBe(26002);
+    });
+
+
+    it.each(['http', '0', '80.5', '65536'])('Stops when APP_PORT is not a port number (%s)', (invalidPort) => {
+        process.env.APP_PORT = invalidPort;
+
+        expect(() => loadAppConfig()).toThrow('APP_PORT must be a port number');
+    });
+
+
+    it.each([
+        'REQUEST_LIMIT_PER_SECOND',
+        'REQUEST_LIMIT_TIME',
+        'AUTH_APP_URL',
+        'CORS_ALLOWED_ORIGINS',
+        'VAPID_SUBJECT',
+    ])('Stops when %s is missing or empty', (variableName) => {
+        delete process.env[variableName];
+        expect(() => loadAppConfig()).toThrow(`${variableName} must be set`);
+
+        process.env[variableName] = ' ';
+        expect(() => loadAppConfig()).toThrow(`${variableName} must be set`);
+    });
+
+
+    it('Reads the limit of requests, with its period in milliseconds', () => {
+        process.env.REQUEST_LIMIT_PER_SECOND = '3';
+        process.env.REQUEST_LIMIT_TIME = '1h';
+
+        const appConfig = loadAppConfig();
+
+        expect(appConfig.request_limit_per_second).toBe(3);
+        expect(appConfig.request_limit_time).toBe(60 * 60 * 1000);
+    });
+
+
+    it.each([
+        ['REQUEST_LIMIT_PER_SECOND', 'ten'],
+        ['REQUEST_LIMIT_PER_SECOND', '0'],
+        ['REQUEST_LIMIT_PER_SECOND', '2.5'],
+        ['REQUEST_LIMIT_TIME', 'soon'],
+        ['REQUEST_LIMIT_TIME', '0min'],
+        ['REQUEST_LIMIT_TIME', '-1h'],
+    ])('Stops when %s is invalid (%s)', (variableName, invalidValue) => {
+        process.env[variableName] = invalidValue;
+
+        expect(() => loadAppConfig()).toThrow(`${variableName} must be a`);
+    });
+
+
+    it('Allows every origin of CORS_ALLOWED_ORIGINS, separated by commas', () => {
+        process.env.CORS_ALLOWED_ORIGINS = 'https://app.example.com, http://localhost:26003';
+
+        expect(loadAppConfig().corsOptions.origin).toEqual(['https://app.example.com', 'http://localhost:26003']);
     });
 });
 
