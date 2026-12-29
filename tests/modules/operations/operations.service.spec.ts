@@ -1,13 +1,17 @@
 import { format } from 'date-fns';
 import { AppError } from '../../../src/core/models/AppError.model';
 import * as OperationsRepository from '../../../src/modules/operations/operations.repository';
-import { insertMissingOperations, insertOperations, selectOldestOperationDate } from '../../../src/modules/operations/operations.service';
+import { insertMissingOperations, insertMissingOperationsOfSubscriptions, insertOperations, selectOldestOperationDate } from '../../../src/modules/operations/operations.service';
 import { Operation, OperationGeneratedInsert, OperationInsert } from '../../../src/modules/operations/operations.types';
-import { updateSubscriptionsLastGeneratedAt } from '../../../src/modules/subscriptions/subscriptions.service';
+import { selectAllSubscriptionsActive, updateSubscriptionsLastGeneratedAt } from '../../../src/modules/subscriptions/subscriptions.service';
 import { Subscription } from '../../../src/modules/subscriptions/subscriptions.types';
-import { resolveCategory } from '../../../src/modules/categories/categories.service';
+import { isSalaryCategory, resolveCategory } from '../../../src/modules/categories/categories.service';
+import { selectLastDayToGenerate } from '../../../src/modules/financial_months/financial_months.service';
 
 
+
+/* The failures are expected: their logs would only clutter the output of the tests */
+jest.mock('../../../src/core/utils/logger');
 
 /* The database and the other services are replaced by mocks */
 jest.mock('../../../src/modules/operations/operations.repository', () => ({
@@ -16,17 +20,25 @@ jest.mock('../../../src/modules/operations/operations.repository', () => ({
     selectOldestLevyDate: jest.fn(),
 }));
 jest.mock('../../../src/modules/subscriptions/subscriptions.service', () => ({
+    selectAllSubscriptionsActive: jest.fn(),
     updateSubscriptionsLastGeneratedAt: jest.fn(),
 }));
 jest.mock('../../../src/modules/categories/categories.service', () => ({
     resolveCategory: jest.fn(),
+    isSalaryCategory: jest.fn(),
+}));
+jest.mock('../../../src/modules/financial_months/financial_months.service', () => ({
+    selectLastDayToGenerate: jest.fn(),
 }));
 
 const insertBulkOperationsMock = OperationsRepository.insertBulkOperations as jest.Mock;
 const insertOperationsMock = OperationsRepository.insertOperations as jest.Mock;
 const selectOldestLevyDateMock = OperationsRepository.selectOldestLevyDate as jest.Mock;
+const selectAllSubscriptionsActiveMock = selectAllSubscriptionsActive as jest.Mock;
 const updateLastGeneratedAtMock = updateSubscriptionsLastGeneratedAt as jest.Mock;
 const resolveCategoryMock = resolveCategory as jest.Mock;
+const isSalaryCategoryMock = isSalaryCategory as jest.Mock;
+const selectLastDayToGenerateMock = selectLastDayToGenerate as jest.Mock;
 
 const CURRENT_DATE = new Date('2026-11-05T12:00:00.000Z');
 
@@ -71,12 +83,104 @@ describe('insertOperations tests', () => {
 
 
 /**
+ * Salary tests: a salary noted by the user generates the operations of the financial month it starts.
+ */
+describe('insertOperations of a salary tests', () => {
+    const salarySentByClient: OperationInsert = {
+        user_id: 42,
+        levy_date: new Date('2026-11-05'),
+        label: 'Paie',
+        amount: 2000,
+        category_id: 7,
+        source: null,
+        destination: null,
+        costs: 0,
+        is_validate: true,
+    };
+
+
+    beforeEach(() => {
+        resolveCategoryMock.mockResolvedValue({ category_id: 7, category: 'Salaire' });
+        insertOperationsMock.mockImplementation(async (operation) => buildSavedOperation(operation));
+        isSalaryCategoryMock.mockResolvedValue(true);
+        selectLastDayToGenerateMock.mockResolvedValue('2026-12-04');
+        selectAllSubscriptionsActiveMock.mockResolvedValue([
+            buildSubscription({ start_date: new Date('2026-10-10'), day_of_month: 10, last_generated_at: new Date('2026-10-10') }),
+        ]);
+    });
+
+
+    it('Generates the operations of this user only', async () => {
+        await insertOperations(salarySentByClient);
+
+        expect(selectAllSubscriptionsActiveMock).toHaveBeenCalledWith(42);
+        expect(getInsertedLevyDates()).toEqual(['2026-11-10']);
+    });
+
+
+    it('Generates nothing for an income that is not a salary, nor for an expense', async () => {
+        await insertOperations({ ...salarySentByClient, amount: -10 });
+        isSalaryCategoryMock.mockResolvedValue(false);
+        await insertOperations(salarySentByClient);
+
+        expect(selectAllSubscriptionsActiveMock).not.toHaveBeenCalled();
+    });
+
+
+    it('Still saves the salary when the generation fails', async () => {
+        selectAllSubscriptionsActiveMock.mockRejectedValue(new AppError("Failed to retrieve active subscriptions", 500));
+
+        await expect(insertOperations(salarySentByClient)).resolves.toMatchObject({ amount: 2000 });
+    });
+
+
+    it('Generates the operations once when the same salary is sent twice at once', async () => {
+        await Promise.all([insertOperations(salarySentByClient), insertOperations(salarySentByClient)]);
+
+        expect(getInsertedLevyDates()).toEqual(['2026-11-10']);
+    });
+
+
+    it('Generates again for the next salary, even after a failure', async () => {
+        selectAllSubscriptionsActiveMock.mockRejectedValueOnce(new Error('Database down'));
+
+        await insertOperations(salarySentByClient);
+        await insertOperations(salarySentByClient);
+
+        expect(getInsertedLevyDates()).toEqual(['2026-11-10']);
+    });
+});
+
+
+
+/**
+ * insertMissingOperationsOfSubscriptions tests: a subscription that fails does not stop the others.
+ */
+describe('insertMissingOperationsOfSubscriptions tests', () => {
+    it('Generates the operations of the next subscriptions when one of them fails', async () => {
+        isSalaryCategoryMock.mockResolvedValue(false);
+        selectLastDayToGenerateMock.mockResolvedValue('2026-01-01');
+        insertBulkOperationsMock.mockRejectedValueOnce(new Error('Blank label'));
+
+        await insertMissingOperationsOfSubscriptions([1, 2, 3].map((id) => buildSubscription({ id })));
+
+        expect(insertBulkOperationsMock).toHaveBeenCalledTimes(3);
+        expect(updateLastGeneratedAtMock.mock.calls.map(([subscriptionId]) => subscriptionId)).toEqual([2, 3]);
+    });
+});
+
+
+
+/**
  * insertMissingOperations tests
  */
 describe('insertMissingOperations tests', () => {
     beforeEach(() => {
         /* Only the clock is faked: promises must keep running */
         jest.useFakeTimers({ now: CURRENT_DATE, doNotFake: ['nextTick', 'queueMicrotask'] });
+
+        isSalaryCategoryMock.mockResolvedValue(false);
+        selectLastDayToGenerateMock.mockResolvedValue('2026-11-30');
     });
 
 
@@ -103,6 +207,35 @@ describe('insertMissingOperations tests', () => {
         }));
 
         expect(getInsertedLevyDates()).toEqual(['2026-10-31', '2026-11-30']);
+    });
+
+
+    it('Stops at the end of the financial month, included, even in the next calendar month', async () => {
+        selectLastDayToGenerateMock.mockResolvedValue('2026-12-27');
+
+        await insertMissingOperations(buildSubscription({ start_date: new Date('2026-10-27'), day_of_month: 27 }));
+
+        expect(getInsertedLevyDates()).toEqual(['2026-10-27', '2026-11-27', '2026-12-27']);
+        expect(selectLastDayToGenerateMock).toHaveBeenCalledWith(42, '2026-11-05', false);
+    });
+
+
+    it('Generates nothing after the end of the financial month, even in the current calendar month', async () => {
+        selectLastDayToGenerateMock.mockResolvedValue('2026-11-27');
+
+        await insertMissingOperations(buildSubscription({ start_date: new Date('2026-10-28'), day_of_month: 28 }));
+
+        expect(getInsertedLevyDates()).toEqual(['2026-10-28']);
+    });
+
+
+    it('Recognizes a salary by its category and its positive amount', async () => {
+        isSalaryCategoryMock.mockResolvedValue(true);
+
+        await insertMissingOperations(buildSubscription({ amount: 2000 }));
+        await insertMissingOperations(buildSubscription({ amount: -2000 }));
+
+        expect(selectLastDayToGenerateMock.mock.calls.map(([, , isSalary]) => isSalary)).toEqual([true, false]);
     });
 
 

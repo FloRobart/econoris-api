@@ -1,15 +1,15 @@
 import { ZodError } from 'zod';
 import { AppError } from '../../core/models/AppError.model';
 import { addDays, addMonths, CalendarDay, daysBetween, firstDayOfMonth } from '../../core/utils/calendar_day';
+import { SALARY_CATEGORY_CODE } from '../categories/categories.service';
 import * as FinancialMonthsRepository from './financial_months.repository';
 import { FinancialMonthOperationSchema } from './financial_months.schema';
 import { FinancialMonth, FinancialMonthOperation } from './financial_months.types';
 
 
 
-/* The same rules as the application (FinancialDate), which shows the money left to spend:
+/* The rules below are the same as in the application (FinancialDate), which shows the money left to spend:
    the notifications must give the same amount as the application */
-const SALARY_CATEGORY_CODE = 'income_salary';
 
 /* A salary can come a few days before or after its usual day */
 const SALARY_WINDOW_SAFETY_MARGIN_DAYS = 4;
@@ -52,6 +52,20 @@ export async function selectFinancialMonth(userId: number, today: CalendarDay): 
     }
 }
 
+/**
+ * Get the last day until which the operations of a subscription must be generated.
+ * @param userId The ID of the user.
+ * @param today The current day.
+ * @param isSalary Whether the subscription is a salary.
+ * @returns The last day to generate, included.
+ * @throws AppError if there is an issue retrieving the financial month.
+ */
+export async function selectLastDayToGenerate(userId: number, today: CalendarDay, isSalary: boolean): Promise<CalendarDay> {
+    const financialMonth = await selectFinancialMonth(userId, today);
+
+    return findLastDayToGenerate(financialMonth, today, isSalary);
+}
+
 
 
 /*=============*/
@@ -77,6 +91,25 @@ export function computeFinancialMonth(operations: FinancialMonthOperation[], tod
         possible_expenses: roundToCents(sumAmounts(operationsOfMonth)),
         has_income: incomeAmount > 0,
     };
+}
+
+/**
+ * Finds the last day until which the operations of a subscription must be generated: the last day of the
+ * financial month. A salary goes further, up to the longest financial month: the next salary must be known,
+ * since it is the one that ends the financial month.
+ * @param financialMonth The current financial month.
+ * @param today The current day.
+ * @param isSalary Whether the subscription is a salary.
+ * @returns The last day to generate, included.
+ */
+export function findLastDayToGenerate(financialMonth: FinancialMonth, today: CalendarDay, isSalary: boolean): CalendarDay {
+    const lastDay = isSalary
+        ? addDays(financialMonth.start_date, MAXIMUM_FINANCIAL_MONTH_DAYS)
+        : addDays(financialMonth.next_start_date, -1);
+
+    /* A salary noted late leaves the previous financial month open after its last day:
+       the operations already due must not wait for it */
+    return lastDay > today ? lastDay : today;
 }
 
 /**

@@ -4,7 +4,7 @@ import { SubscriptionsSchema } from './subscriptions.schema';
 import { ZodError } from 'zod';
 import { AppError } from '../../core/models/AppError.model';
 import { insertMissingOperations } from '../operations/operations.service';
-import { resolveCategory } from '../categories/categories.service';
+import { resolveCategory, SALARY_CATEGORY_CODE } from '../categories/categories.service';
 
 
 
@@ -33,13 +33,15 @@ export async function selectSubscriptions(userId: number): Promise<Subscription[
 }
 
 /**
- * Get all active and started and not yet ended subscriptions.
+ * Get all active and started and not yet ended subscriptions, the salaries first: the operations of the
+ * other subscriptions are generated up to the end of the financial month, which depends on the salaries.
+ * @param userId The ID of the user, or null for the subscriptions of every user.
  * @returns Subscription[] An array of active Subscription objects.
  * @throws AppError if there is an issue retrieving the active subscriptions.
  */
-export async function selectAllSubscriptionsActive(): Promise<Subscription[]> {
+export async function selectAllSubscriptionsActive(userId: number | null = null): Promise<Subscription[]> {
     try {
-        const subscriptions = await SubscriptionsRepository.selectAllSubscriptionsActive();
+        const subscriptions = await SubscriptionsRepository.selectAllSubscriptionsActive(SALARY_CATEGORY_CODE, userId);
         return SubscriptionsSchema.array().parse(subscriptions);
     } catch (error) {
         throw (error instanceof ZodError) ? new AppError("Failed to parse active subscriptions", 500) : error;
