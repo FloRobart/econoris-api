@@ -1,35 +1,32 @@
 import { generateSubscriptionOperationsJob } from '../../../src/core/cron/generate_subscription_operations.job';
-import { insertMissingOperations } from '../../../src/modules/operations/operations.service';
+import { insertMissingOperationsOfSubscriptions } from '../../../src/modules/operations/operations.service';
 import { selectAllSubscriptionsActive } from '../../../src/modules/subscriptions/subscriptions.service';
 
 
 
-/* Only the loop of the job is tested: the subscriptions and the generation are replaced by mocks */
+/* The subscriptions and the generation are replaced by mocks */
 jest.mock('../../../src/modules/subscriptions/subscriptions.service', () => ({
     selectAllSubscriptionsActive: jest.fn(),
 }));
 jest.mock('../../../src/modules/operations/operations.service', () => ({
-    insertMissingOperations: jest.fn(),
+    insertMissingOperationsOfSubscriptions: jest.fn(),
 }));
 
-/* The failure is expected: its log would only clutter the output of the tests */
-jest.mock('../../../src/core/utils/logger');
-
 const selectAllSubscriptionsActiveMock = selectAllSubscriptionsActive as jest.Mock;
-const insertMissingOperationsMock = insertMissingOperations as jest.Mock;
 
 
 
 /**
- * generateSubscriptionOperationsJob tests: a subscription that fails does not stop the others.
+ * generateSubscriptionOperationsJob tests: every active subscription, of every user, gets its operations.
  */
 describe('generateSubscriptionOperationsJob tests', () => {
-    it('Generates the operations of the next subscriptions when one of them fails', async () => {
-        selectAllSubscriptionsActiveMock.mockResolvedValue([{ id: 1 }, { id: 2 }, { id: 3 }]);
-        insertMissingOperationsMock.mockRejectedValueOnce(new Error('Blank label')).mockResolvedValue(undefined);
+    it('Generates the operations of the active subscriptions of every user', async () => {
+        const subscriptions = [{ id: 1, user_id: 42 }, { id: 2, user_id: 43 }];
+        selectAllSubscriptionsActiveMock.mockResolvedValue(subscriptions);
 
-        await expect(generateSubscriptionOperationsJob()).resolves.toBeUndefined();
+        await generateSubscriptionOperationsJob();
 
-        expect(insertMissingOperationsMock).toHaveBeenCalledTimes(3);
+        expect(selectAllSubscriptionsActiveMock).toHaveBeenCalledWith();
+        expect(insertMissingOperationsOfSubscriptions).toHaveBeenCalledWith(subscriptions);
     });
 });

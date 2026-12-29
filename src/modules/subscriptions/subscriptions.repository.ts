@@ -34,15 +34,25 @@ export async function selectSubscriptions(userId: number): Promise<Subscription[
 }
 
 /**
- * Get all active and started and not yet ended subscriptions.
+ * Get all active and started and not yet ended subscriptions, those of a given category first.
+ * @param firstCategoryCode The code of the category whose subscriptions come first.
+ * @param userId The ID of the user, or null for the subscriptions of every user.
  * @returns Subscription[] An array of active Subscription objects.
  * @throws AppError if there is an issue retrieving the active subscriptions.
  */
-export async function selectAllSubscriptionsActive(): Promise<Subscription[]> {
+export async function selectAllSubscriptionsActive(firstCategoryCode: string, userId: number | null): Promise<Subscription[]> {
     try {
-        const query = "SELECT * FROM subscriptions WHERE active = true AND start_date <= CURRENT_DATE AND (end_date IS NULL OR end_date >= CURRENT_DATE)";
+        const query = `
+            SELECT subscriptions.*
+            FROM subscriptions
+            JOIN categories ON categories.id = subscriptions.category_id
+            WHERE subscriptions.active = true
+            AND subscriptions.start_date <= CURRENT_DATE
+            AND (subscriptions.end_date IS NULL OR subscriptions.end_date >= CURRENT_DATE)
+            AND ($2::integer IS NULL OR subscriptions.user_id = $2)
+            ORDER BY (categories.code = $1) DESC, subscriptions.id;`;
 
-        const subscriptions = await Database.execute<Subscription>({ text: query, values: [] });
+        const subscriptions = await Database.execute<Subscription>({ text: query, values: [firstCategoryCode, userId] });
 
         /* Automatic conversion of amount and costs fields to Number */
         subscriptions.forEach(sub => {

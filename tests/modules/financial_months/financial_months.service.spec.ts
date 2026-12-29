@@ -1,6 +1,6 @@
 import { addDays, addMonths } from '../../../src/core/utils/calendar_day';
-import { computeFinancialMonth } from '../../../src/modules/financial_months/financial_months.service';
-import { FinancialMonthOperation } from '../../../src/modules/financial_months/financial_months.types';
+import { computeFinancialMonth, findLastDayToGenerate } from '../../../src/modules/financial_months/financial_months.service';
+import { FinancialMonth, FinancialMonthOperation } from '../../../src/modules/financial_months/financial_months.types';
 
 
 
@@ -123,5 +123,34 @@ describe('Financial month tests', () => {
         const operations = [salary('2026-11-27', 0.1), operation('2026-12-01', 0.2), operation('2026-12-02', -0.05)];
 
         expect(computeFinancialMonth(operations, TODAY).possible_expenses).toBe(0.25);
+    });
+});
+
+
+
+/**
+ * findLastDayToGenerate tests: the subscriptions are generated for the whole financial month.
+ */
+describe('findLastDayToGenerate tests', () => {
+    const financialMonth: FinancialMonth = {
+        start_date: '2026-11-28',
+        next_start_date: '2026-12-28',
+        possible_expenses: 0,
+        has_income: true,
+    };
+
+
+    it('Stops the day before the next financial month', () => {
+        expect(findLastDayToGenerate(financialMonth, '2026-11-28', false)).toBe('2026-12-27');
+    });
+
+
+    it('Goes far enough for a salary to reach the next one, which ends the financial month', () => {
+        expect(findLastDayToGenerate(financialMonth, '2026-11-28', true)).toBe('2027-01-05');
+    });
+
+
+    it('Never stops before today, even when the next salary is late', () => {
+        expect(findLastDayToGenerate(financialMonth, '2026-12-30', false)).toBe('2026-12-30');
     });
 });

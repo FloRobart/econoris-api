@@ -96,7 +96,7 @@
  *   schemas:
  *     OperationsInsert:
  *       type: object
- *       description: The category is given by category_id, or by the deprecated category for the clients not yet updated.
+ *       description: The category is given by category_id, or by the deprecated category for the clients not yet updated. A salary also generates the operations of the subscriptions for the financial month it starts - load the operations again to get them.
  *       required:
  *         - levy_date
  *         - label
